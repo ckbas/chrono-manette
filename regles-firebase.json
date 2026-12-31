@@ -1,0 +1,11 @@
+{
+  "rules": {
+    "rooms": {
+      "$room": {
+        ".read": "$room.length === 6",
+        "state": { ".write": "$room.length === 6", ".validate": "newData.isString() && newData.val().length < 6000" },
+        "in": { "$m": { ".write": "$room.length === 6", ".validate": "newData.isString() && newData.val().length < 400" } }
+      }
+    }
+  }
+}
