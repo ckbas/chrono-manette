@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#101013">
+<title>Manette Chrono</title>
+<style>
+:root{--bg:#0b2e18;--card:#134526;--ink:#f6f8f4;--muted:#b7d3bf;--gold:#facc15;--ok:#34d399;--ko:#f43f5e}
+body[data-mode=celeb]{--bg:#2a0613;--card:#5c0f29;--muted:#e3b9c5}
+body[data-mode=rap]{--bg:#101013;--card:#26262b;--muted:#b9b9c4;--gold:#ff8a3d}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column;
+  padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));transition:background .3s}
+[hidden]{display:none!important}
+main{flex:1;width:100%;max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--muted);font-size:14px}
+.top b{color:var(--ink)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ko);margin-right:6px}
+.dot.on{background:var(--ok)}
+h1{font-size:28px;line-height:1.15;margin:0;text-wrap:balance}
+p{margin:0;line-height:1.45}
+.muted{color:var(--muted)}
+.card{background:var(--card);border-radius:18px;padding:16px;text-align:center}
+.card .lab{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--gold)}
+.card .q{color:var(--muted);margin-top:4px}
+.card .big{font-size:30px;font-weight:800;line-height:1.15;margin-top:4px;overflow-wrap:anywhere}
+.card .big.one{font-size:64px}
+input{width:100%;font:inherit;font-size:20px;padding:16px;border-radius:14px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.35);color:var(--ink)}
+input:focus{outline:none;border-color:var(--gold)}
+input.code{text-transform:uppercase;letter-spacing:.2em;text-align:center}
+button{font:inherit;font-weight:800;font-size:19px;padding:17px;border:0;border-radius:14px;width:100%;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4}
+.go{background:var(--gold);color:#1a1300}.ok{background:var(--ok);color:#03281a}.ko{background:transparent;color:#ffb3c1;border:2px solid var(--ko)}
+form{display:flex;flex-direction:column;gap:12px}
+.bar{height:12px;border-radius:9px;background:rgba(255,255,255,.15);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--ok);transform-origin:left}
+.sec{font-size:44px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1}
+.danger .sec{color:#ff9fb1}.danger .bar i{background:var(--ko)}
+body.mine{box-shadow:inset 0 0 0 6px var(--gold)}
+.list{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:12px}
+.list span{background:var(--card);border-radius:99px;padding:6px 12px;font-size:14px}
+.list span.cur{background:var(--gold);color:#1a1300;font-weight:700}
+.list span.out{opacity:.45;text-decoration:line-through}
+.err{color:#ffb3c1;font-weight:600;min-height:1.4em}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span><i class="dot" id="dot"></i><span id="who">Manette</span></span><span id="room"></span></div>
+
+  <section id="vJoin">
+    <form id="fJoin">
+      <h1>Rejoins la partie</h1>
+      <input class="code" id="code" placeholder="CODE" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Code de la partie">
+      <input id="name" placeholder="Ton prénom" maxlength="16" autocomplete="off" aria-label="Ton prénom">
+      <button class="go">Rejoindre</button>
+      <p class="err" id="jErr" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="vGame" hidden style="display:flex;flex-direction:column;gap:14px;flex:1">
+    <h1 id="title"></h1>
+    <p class="muted" id="sub"></p>
+    <div class="card" id="card" hidden><div class="lab" id="lab"></div><div class="q" id="q"></div><div class="big" id="big"></div></div>
+    <div id="clock" hidden><div class="sec" id="sec"></div><div class="bar" style="margin-top:10px"><i id="fill"></i></div></div>
+    <form id="fAns" hidden>
+      <input id="ans" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Ta réponse">
+      <button class="ok" id="bOk">Valider</button>
+      <button class="ko" id="bGive" type="button">Je sèche</button>
+    </form>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+<script>
+const DB = '__DB_URL__';
+const $ = id => document.getElementById(id);
+const mem = { get(k){ try{ return localStorage.getItem('manette-'+k); }catch(e){ return null; } }, set(k,v){ try{ localStorage.setItem('manette-'+k,v); }catch(e){} } };
+const pid = mem.get('id') || Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); mem.set('id',pid);
+let room='', S=null, es=null, joinedAs='', endAt=0, sent=0, lastTurn=0, lock=null;
+
+async function send(msg){
+  const r = await fetch(`${DB}/rooms/${room}/in.json`, {method:'POST', body:JSON.stringify(JSON.stringify({id:pid, ...msg}))});
+  if(!r.ok) throw new Error('refus '+r.status);
+}
+function onState(raw){
+  if(!raw){ if(S){ S={mode:S.mode,phase:"closed",players:S.players,turn:0}; draw(); } return; }
+  try{ S=JSON.parse(raw); }catch(e){ return; }
+  endAt = performance.now() + (S.left||0);
+  draw();
+}
+function connect(){
+  if(es) es.close();
+  es = new EventSource(`${DB}/rooms/${room}/state.json`);
+  es.addEventListener('put', e=>{ const d=JSON.parse(e.data); $('dot').classList.add('on'); if(d) onState(d.data); });
+  es.onopen = ()=>$('dot').classList.add('on');
+  es.onerror = ()=>{ $('dot').classList.remove('on'); if(es.readyState===2) setTimeout(connect,1500); };
+}
+async function stayAwake(){ try{ if('wakeLock' in navigator) lock = await navigator.wakeLock.request('screen'); }catch(e){} }
+
+$('fJoin').onsubmit = async e=>{
+  e.preventDefault();
+  const c=$('code').value.trim().toUpperCase(), n=$('name').value.trim();
+  if(c.length!==6) return $('jErr').textContent='Le code fait 6 caractères : il est sur le grand écran.';
+  if(!n) return $('jErr').textContent='Tape ton prénom.';
+  $('jErr').textContent='Connexion…';
+  try{
+    const st = await (await fetch(`${DB}/rooms/${c}/state.json`)).json();
+    if(!st){ $('jErr').textContent='Aucune partie avec ce code. Vérifie le grand écran.'; return; }
+    room=c; joinedAs=n; await send({t:'join', v:n});
+    mem.set('name',n); mem.set('room',c); location.hash=c; $('jErr').textContent='';
+    onState(st); connect(); stayAwake();
+  }catch(err){ $('jErr').textContent='Pas de connexion. Vérifie ton réseau et réessaie.'; }
+};
+async function answer(t,v){
+  if(!S || S.cur!==pid || sent===S.turn) return;
+  const turn=S.turn; sent=turn; draw();
+  try{ await send({t, v, n:turn}); }
+  catch(e){ sent=0; draw(); $('sub').textContent='Pas envoyé, réessaie.'; return; }
+  // toujours notre tour après 3 s : la réponse n'a pas été prise en compte, on rend la main
+  setTimeout(()=>{ if(S.turn===turn && S.phase==='running' && S.cur===pid){ sent=0; draw(); } },3000);
+}
+$('fAns').onsubmit = e=>{ e.preventDefault(); const v=$('ans').value.trim(); if(v) answer('answer',v); };
+$('bGive').onclick = ()=>answer('give','');
+
+function draw(){
+  if(!S || !room) return;
+  document.body.dataset.mode=S.mode||'foot';
+  const me=(S.players||[]).find(p=>p.id===pid), run=S.phase==='running', mine=run && S.cur===pid;
+  $('vJoin').hidden=true; $('vGame').hidden=false; $('vGame').style.display='flex';
+  $('who').textContent=me?me.name:joinedAs; $('room').textContent=room;
+  document.body.classList.toggle('mine',mine);
+  let title,sub='';
+  if(!me){ title='Connexion à la partie…'; sub='Ton prénom va apparaître sur le grand écran.'; }
+  else if(mine){ title=sent===S.turn?'Envoyé !':'À toi de jouer !'; }
+  else if(run){ title=me.out?'Tu es éliminé':`Au tour de ${S.name}`; sub=S.next===pid?'Prépare-toi, tu es le prochain.':''; }
+  else if(S.phase==='lost'||S.phase==='win'){ title=S.head||''; sub=S.info||''; }
+  else if(S.phase==="closed"){ title='Partie terminée'; sub='Merci d\'avoir joué !'; }
+  else { title='Tu es dans la partie'; sub='Ça commence bientôt, regarde le grand écran.'; }
+  if(run && S.msg) sub=(sub?sub+' ':'')+S.msg;
+  $('title').textContent=title; $('sub').textContent=sub;
+  $('card').hidden=!run; $('lab').textContent=S.label||''; $('q').textContent=S.q||''; $('big').textContent=S.text||''; $('big').classList.toggle('one',(S.text||'').length===1);
+  $('clock').hidden=!run;
+  $('fAns').hidden=!mine; $('bOk').disabled=$('bGive').disabled=sent===S.turn; $('ans').placeholder=S.ask||'Ta réponse';
+  if(mine && lastTurn!==S.turn){ $('ans').value=''; $('ans').focus(); if(navigator.vibrate) navigator.vibrate([120,60,120]); }
+  lastTurn=S.turn;
+  const box=$('list'); box.textContent='';
+  (S.players||[]).forEach(p=>{ const s=document.createElement('span'); s.textContent=p.name+(p.losses?` ${p.losses}🟥`:''); if(p.out) s.className='out'; else if(run && p.cur) s.className='cur'; box.appendChild(s); });
+}
+setInterval(()=>{
+  if(!S || S.phase!=='running') return;
+  const left=Math.max(0,endAt-performance.now()), s=Math.ceil(left/1000);
+  $('sec').textContent=s; $('fill').style.transform=`scaleX(${left/(S.time*1000||1)})`; $('clock').classList.toggle('danger',s<=5);
+},100);
+// Écran déverrouillé ou retour sur l'onglet : on se reconnecte tout de suite
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && room){ connect(); stayAwake(); } });
+
+$('name').value=mem.get('name')||'';
+$('code').value=(location.hash.slice(1)||'').toUpperCase().slice(0,6);
+// Page rechargée en cours de partie : on revient automatiquement
+if($('name').value && $('code').value.length===6 && $('code').value===mem.get('room')) $('fJoin').requestSubmit();
+else ($('code').value?$('name'):$('code')).focus();
+</script>
+</body>
+</html>
