@@ -168,13 +168,15 @@ $('bLiar').onclick=()=>rrSend('liar','');
 $('bFire').onclick=()=>rrSend('fire','');
 $('bHide').onclick=()=>{ const h=$('hand').classList.toggle('hide'); $('bHide').textContent=h?'Montrer mes cartes':'Cacher mes cartes'; };
 function drawRR(me){
+  const ord=Object.keys(S.rr.c), pos=p=>{ const i=ord.indexOf(p.id); return i<0?99:i; };   // prénoms affichés dans l'ordre de jeu
+  S.players.sort((a,b)=>pos(a)-pos(b));
   const r=S.rr, nm=id=>((S.players||[]).find(p=>p.id===id)||{name:'?'}).name, qty=n=>`${n} ${RRN[r.card]}${n>1&&r.card!=='A'?'s':''}`;
   openHand(r);
   const inGame=pid in r.g, alive=pid in r.c, play=r.ph==='play', mine=play&&r.cur===pid, fire=r.ph==='trigger'&&r.rev.loser===pid, busy=sent===r.turn;
   if(selTurn!==r.turn){ sel.clear(); selTurn=r.turn; }
   let t='', s='';
   const claim=r.last?`${nm(r.last.id)} affirme avoir posé ${qty(r.last.n)}.`:'';
-  if(play){ t=mine?(busy?'Envoyé !':'À toi !'):`Au tour de ${nm(r.cur)}`; s=claim+(mine&&r.must?' Tu es le dernier à avoir des cartes : tu dois accuser.':''); if(mine&&!r.last) s='Tu commences : pose 1 à 3 cartes.'; }
+  if(play){ t=mine?(busy?'Envoyé !':'À toi !'):`Au tour de ${nm(r.cur)}`; s=claim+(mine&&r.must?' Tu es le dernier à avoir des cartes : tu dois accuser.':''); if(mine&&!r.last) s='Tu commences : pose 1 à 3 cartes.'; else if(!r.last) s='Nouvelle manche. L\'ordre de jeu est en bas.'; }
   else if(r.ph==='trigger'){ t=`${nm(r.rev.on)} ${r.rev.lie?'a menti !':'disait la vérité !'}`; s=`Cartes posées : ${r.rev.cards.map(c=>RRN[c]).join(', ')}. `+(fire?'À toi de prendre le revolver.':`${nm(r.rev.loser)} prend le revolver.`); }
   else if(r.ph==='shot'){ t=r.bang?`BANG ! ${nm(r.rev.loser)} : éliminé`:`Clic… ${nm(r.rev.loser)} s'en sort`; s='Nouvelle distribution dans un instant.'; }
   else { t=r.win===pid?'🏆 Tu gagnes !':`🏆 ${nm(r.win)} gagne !`; }
