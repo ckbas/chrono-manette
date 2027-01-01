@@ -190,7 +190,7 @@ function drawRR(me){
   $('bPlay').hidden=!mine||r.must; $('bPlay').disabled=!can||!sel.size; $('bPlay').textContent=sel.size?`Poser ${sel.size} carte${sel.size>1?'s':''} : « ${qty(sel.size)} »`:'Choisis 1 à 3 cartes';
   $('bLiar').hidden=!mine||!r.last; $('bLiar').disabled=busy;
   $('bFire').hidden=!fire; $('bFire').disabled=busy; $('bHide').hidden=!alive||!play||!(hand&&hand.length);
-  $('gun').textContent=alive&&r.ph!=='win'?`Ton revolver : ${r.g[pid]} tir${r.g[pid]>1?'s':''} sur 6. Prochain : ${r.g[pid]===5?'balle certaine':`1 chance sur ${6-r.g[pid]}`}.`:'';
+  $('gun').textContent=alive&&(play||r.ph==='trigger'||(r.ph==='shot'&&!r.bang))?`Revolver commun : ${r.g[pid]} tir${r.g[pid]>1?'s':''} sur 6. Prochain : ${r.g[pid]===5?'balle certaine':`1 chance sur ${6-r.g[pid]}`}.`:'';
   if((mine||fire) && buzz!==r.turn){ buzz=r.turn; if(navigator.vibrate) navigator.vibrate([120,60,120]); }
   chips(p=>play&&p.id===r.cur, p=>p.id in r.c&&play?` · ${r.c[p.id]}`:'');
 }
