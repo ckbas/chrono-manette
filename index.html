@@ -89,11 +89,6 @@ body.mine{box-shadow:inset 0 0 0 6px var(--gold)}
       <p class="muted" id="gun" style="text-align:center"></p>
       <button class="link" id="bHide">Cacher mes cartes</button>
     </div>
-    <div id="boss" hidden style="display:flex;flex-direction:column;gap:10px">
-      <button class="go" id="bBoss"></button>
-      <button class="link" id="bFor"></button>
-      <button class="link" id="bOut"></button>
-    </div>
     <div class="list" id="list"></div>
   </section>
 </main>
@@ -172,26 +167,6 @@ $('bPlay').onclick=()=>{ if(sel.size) rrSend('play',[...sel].join(',')); };
 $('bLiar').onclick=()=>rrSend('liar','');
 $('bFire').onclick=()=>rrSend('fire','');
 $('bHide').onclick=()=>{ const h=$('hand').classList.toggle('hide'); $('bHide').textContent=h?'Montrer mes cartes':'Cacher mes cartes'; };
-/* Le meneur (premier téléphone de la liste) lance et relance ; il peut aussi débloquer un joueur qui ne répond plus */
-let bossT=0, bossAt=0, outAsk=0, startAt=0;
-$('bBoss').onclick=async()=>{ const r=S.rr;
-  if(S.phase==='rr'&&r) return rrSend(r.ph==='win'?'again':'next','');
-  if(Date.now()-startAt<2500) return; startAt=Date.now(); try{ await send({t:'start'}); }catch(e){ startAt=0; $('sub').textContent='Pas envoyé, réessaie.'; } };
-$('bFor').onclick=()=>rrSend('for','');
-$('bOut').onclick=()=>{ if(outAsk===S.rr.turn) rrSend('out',''); else { outAsk=S.rr.turn; draw(); } };
-function drawBoss(){
-  const on=S.boss===pid, r=S.phase==='rr'?S.rr:null; let a='', f='', o='';
-  if(on && r){
-    if(bossT!==r.turn){ bossT=r.turn; bossAt=Date.now(); setTimeout(()=>{ if(S.rr&&S.rr.turn===bossT) draw(); },20100); }
-    const nm=id=>((S.players||[]).find(p=>p.id===id)||{name:'?'}).name, late=Date.now()-bossAt>=20000;
-    if(r.ph==='win') a='Rejouer'; else if(r.ph==='shot') a='Redistribuer maintenant';
-    else if(r.ph==='play' && r.cur!==pid && late){ f=`${nm(r.cur)} ne répond pas ? Jouer au hasard à sa place`; o=outAsk===r.turn?`Confirmer : retirer ${nm(r.cur)}`:`Retirer ${nm(r.cur)} de la partie`; }
-    else if(r.ph==='trigger' && r.rev.loser!==pid && late) f=`${nm(r.rev.loser)} ne répond pas ? Appuyer à sa place`;
-  } else if(on && S.phase==='idle') a=S.ready?`Lancer la partie · ${S.ready} joueurs`:'En attente d\'un 2e téléphone';
-  $('boss').hidden=!(a||f||o);
-  $('bBoss').hidden=!a; $('bBoss').textContent=a; $('bBoss').disabled=r?sent===r.turn:!S.ready;
-  $('bFor').hidden=!f; $('bFor').textContent=f; $('bOut').hidden=!o; $('bOut').textContent=o;
-}
 function drawRR(me){
   const r=S.rr, nm=id=>((S.players||[]).find(p=>p.id===id)||{name:'?'}).name, qty=n=>`${n} ${RRN[r.card]}${n>1&&r.card!=='A'?'s':''}`;
   openHand(r);
@@ -230,7 +205,6 @@ function draw(){
   const me=(S.players||[]).find(p=>p.id===pid), run=S.phase==='running', mine=run && S.cur===pid;
   $('vJoin').hidden=true; $('vGame').hidden=false; $('vGame').style.display='flex';
   $('who').textContent=me?me.name:joinedAs; $('room').textContent=room;
-  drawBoss();
   if(me && me.k===0) rejoin();            // le PC n'a pas encore la clé de ce téléphone
   if(me && S.phase==='rr' && S.rr) return drawRR(me);
   $('rr').hidden=true;
@@ -241,7 +215,7 @@ function draw(){
   else if(run){ title=me.out?'Tu es éliminé':`Au tour de ${S.name}`; sub=S.next===pid?'Prépare-toi, tu es le prochain.':''; }
   else if(S.phase==='lost'||S.phase==='win'){ title=S.head||''; sub=S.info||''; }
   else if(S.phase==="closed"){ title='Partie terminée'; sub='Merci d\'avoir joué !'; }
-  else { title='Tu es dans la partie'; const b=(S.players||[]).find(p=>S.boss&&p.id===S.boss); sub=!b?'Ça commence bientôt, regarde le grand écran.':b.id===pid?'C\'est toi qui lances, quand tout le monde est connecté.':`${b.name} lance la partie depuis son téléphone.`; }
+  else { title='Tu es dans la partie'; sub='Ça commence bientôt, regarde le grand écran.'; }
   if(run && S.msg) sub=(sub?sub+' ':'')+S.msg;
   $('title').textContent=title; $('sub').textContent=sub;
   $('card').hidden=!run; $('lab').textContent=S.label||''; $('q').textContent=S.q||''; $('big').textContent=S.text||''; $('big').classList.toggle('one',(S.text||'').length===1);
