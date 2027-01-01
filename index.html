@@ -178,9 +178,9 @@ function drawRR(me){
   const claim=r.last?`${nm(r.last.id)} affirme avoir posé ${qty(r.last.n)}.`:'';
   if(play){ t=mine?(busy?'Envoyé !':'À toi !'):`Au tour de ${nm(r.cur)}`; s=claim+(mine&&r.must?' Tu es le dernier à avoir des cartes : tu dois accuser.':''); if(mine&&!r.last) s='Tu commences : pose 1 à 3 cartes.'; else if(!r.last) s='Nouvelle manche. L\'ordre de jeu est en bas.'; }
   else if(r.ph==='trigger'){ t=`${nm(r.rev.on)} ${r.rev.lie?'a menti !':'disait la vérité !'}`; s=`Cartes posées : ${r.rev.cards.map(c=>RRN[c]).join(', ')}. `+(fire?'À toi de prendre le revolver.':`${nm(r.rev.loser)} prend le revolver.`); }
-  else if(r.ph==='shot'){ t=r.bang?`BANG ! ${nm(r.rev.loser)} : éliminé`:`Clic… ${nm(r.rev.loser)} s'en sort`; s='Nouvelle distribution dans un instant.'; }
+  else if(r.ph==='shot'){ t=r.bang?(r.rev.loser===pid?'BANG ! Tu prends la balle':`BANG ! ${nm(r.rev.loser)} prend la balle`):`Clic… ${nm(r.rev.loser)} s'en sort`; s=r.bang?'Tout le monde revient, nouvelle distribution dans un instant.':'Nouvelle distribution dans un instant.'; }
   else { t=r.win===pid?'🏆 Tu gagnes !':`🏆 ${nm(r.win)} gagne !`; }
-  if(!inGame) s='Partie en cours : tu joueras la prochaine. '+s; else if(!alive && r.ph!=='win') s='Tu es éliminé. '+s;
+  if(!inGame) s='Partie en cours : tu joueras la prochaine. '+s; else if(!alive && r.ph!=='win') s='Tu ne joues plus dans cette partie. '+s;
   $('title').textContent=t; $('sub').textContent=s;
   $('card').hidden=!play; $('lab').textContent='Carte de la manche'; $('q').textContent=''; $('big').textContent=RRN[r.card]; $('big').classList.remove('one');
   $('clock').hidden=$('fAns').hidden=true; $('rr').hidden=false;
