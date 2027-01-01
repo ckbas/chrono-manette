@@ -10,6 +10,7 @@
 :root{--bg:#0b2e18;--card:#134526;--ink:#f6f8f4;--muted:#b7d3bf;--gold:#facc15;--ok:#34d399;--ko:#f43f5e}
 body[data-mode=celeb]{--bg:#2a0613;--card:#5c0f29;--muted:#e3b9c5}
 body[data-mode=rap]{--bg:#101013;--card:#26262b;--muted:#b9b9c4;--gold:#ff8a3d}
+body[data-mode=roul]{--bg:#1d100a;--card:#3a2317;--muted:#d9bfa6;--gold:#e9b44c}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
 body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100dvh;display:flex;flex-direction:column;
@@ -45,6 +46,15 @@ body.mine{box-shadow:inset 0 0 0 6px var(--gold)}
 .list span.cur{background:var(--gold);color:#1a1300;font-weight:700}
 .list span.out{opacity:.45;text-decoration:line-through}
 .err{color:#ffb3c1;font-weight:600;min-height:1.4em}
+.hand{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.hand button{aspect-ratio:5/8;padding:0;border-radius:10px;background:#fbf7ee;color:#1b1310;font-size:34px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:4px solid transparent;transition:transform .12s}
+.hand button small{font-size:11px}
+.hand button.D{color:#b3123a}.hand button.J{color:#6d28d9}
+.hand button:disabled{opacity:.75}
+.hand button.on{border-color:var(--gold);transform:translateY(-10px)}
+.hand.hide button{background:#7c1d1d;color:transparent}
+#rr{display:flex;flex-direction:column;gap:12px}
+.link{background:none;color:var(--muted);font-size:14px;font-weight:600;padding:8px}
 </style>
 </head>
 <body>
@@ -71,6 +81,14 @@ body.mine{box-shadow:inset 0 0 0 6px var(--gold)}
       <button class="ok" id="bOk">Valider</button>
       <button class="ko" id="bGive" type="button">Je sèche</button>
     </form>
+    <div id="rr" hidden>
+      <div class="hand" id="hand"></div>
+      <button class="ok" id="bPlay">Poser</button>
+      <button class="ko" id="bLiar">Menteur !</button>
+      <button class="go" id="bFire">Appuyer sur la détente</button>
+      <p class="muted" id="gun" style="text-align:center"></p>
+      <button class="link" id="bHide">Cacher mes cartes</button>
+    </div>
     <div class="list" id="list"></div>
   </section>
 </main>
@@ -109,7 +127,7 @@ $('fJoin').onsubmit = async e=>{
   try{
     const st = await (await fetch(`${DB}/rooms/${c}/state.json`)).json();
     if(!st){ $('jErr').textContent='Aucune partie avec ce code. Vérifie le grand écran.'; return; }
-    room=c; joinedAs=n; await send({t:'join', v:n});
+    room=c; joinedAs=n; await send({t:'join', v:n, k:await myPub()});
     mem.set('name',n); mem.set('room',c); location.hash=c; $('jErr').textContent='';
     onState(st); connect(); stayAwake();
   }catch(err){ $('jErr').textContent='Pas de connexion. Vérifie ton réseau et réessaie.'; }
@@ -125,12 +143,71 @@ async function answer(t,v){
 $('fAns').onsubmit = e=>{ e.preventDefault(); const v=$('ans').value.trim(); if(v) answer('answer',v); };
 $('bGive').onclick = ()=>answer('give','');
 
+/* ---- Roulette russe : ma main arrive chiffrée, seul ce téléphone a la clé ---- */
+const un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)), RRN={A:'As',R:'Roi',D:'Dame',J:'Joker'};
+let keyP=null, hand=null, handC='', sel=new Set(), selTurn=0, lastJoin=0, buzz=0;
+const keys=()=>keyP||(keyP=crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveKey']));
+async function myPub(){ try{ return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw',(await keys()).publicKey)))); }catch(e){ return ''; } }
+async function rejoin(){ if(Date.now()-lastJoin<4000) return; lastJoin=Date.now(); try{ await send({t:'join', v:joinedAs, k:await myPub()}); }catch(e){} }
+async function openHand(r){
+  const c=r.h[pid]; if(!c){ hand=[]; handC=''; return; }
+  const id=r.pk+c; if(id===handC) return; handC=id;
+  try{
+    const k=await crypto.subtle.deriveKey({name:'ECDH',public:await crypto.subtle.importKey('raw',un64(r.pk),{name:'ECDH',namedCurve:'P-256'},false,[])},(await keys()).privateKey,{name:'AES-GCM',length:256},false,['decrypt']);
+    const [iv,d]=c.split('.').map(un64), t=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},k,d));
+    if(handC===id){ hand=[...t]; draw(); }
+  }catch(e){ if(handC===id){ hand=null; draw(); setTimeout(()=>{ if(!hand) rejoin(); },2500); } }
+}
+async function rrSend(t,v){
+  const turn=S.rr.turn; if(sent===turn) return; sent=turn; draw();
+  try{ await send({t, v, n:turn}); }catch(e){ sent=0; draw(); $('sub').textContent='Pas envoyé, réessaie.'; return; }
+  setTimeout(()=>{ if(S.rr && S.rr.turn===turn){ sent=0; draw(); } },3000);
+}
+$('bPlay').onclick=()=>{ if(sel.size) rrSend('play',[...sel].join(',')); };
+$('bLiar').onclick=()=>rrSend('liar','');
+$('bFire').onclick=()=>rrSend('fire','');
+$('bHide').onclick=()=>{ const h=$('hand').classList.toggle('hide'); $('bHide').textContent=h?'Montrer mes cartes':'Cacher mes cartes'; };
+function drawRR(me){
+  const r=S.rr, nm=id=>((S.players||[]).find(p=>p.id===id)||{name:'?'}).name, qty=n=>`${n} ${RRN[r.card]}${n>1&&r.card!=='A'?'s':''}`;
+  openHand(r);
+  const inGame=pid in r.g, alive=pid in r.c, play=r.ph==='play', mine=play&&r.cur===pid, fire=r.ph==='trigger'&&r.rev.loser===pid, busy=sent===r.turn;
+  if(selTurn!==r.turn){ sel.clear(); selTurn=r.turn; }
+  let t='', s='';
+  const claim=r.last?`${nm(r.last.id)} affirme avoir posé ${qty(r.last.n)}.`:'';
+  if(play){ t=mine?(busy?'Envoyé !':'À toi !'):`Au tour de ${nm(r.cur)}`; s=claim+(mine&&r.must?' Tu es le dernier à avoir des cartes : tu dois accuser.':''); if(mine&&!r.last) s='Tu commences : pose 1 à 3 cartes.'; }
+  else if(r.ph==='trigger'){ t=`${nm(r.rev.on)} ${r.rev.lie?'a menti !':'disait la vérité !'}`; s=`Cartes posées : ${r.rev.cards.map(c=>RRN[c]).join(', ')}. `+(fire?'À toi de prendre le revolver.':`${nm(r.rev.loser)} prend le revolver.`); }
+  else if(r.ph==='shot'){ t=r.bang?`BANG ! ${nm(r.rev.loser)} : éliminé`:`Clic… ${nm(r.rev.loser)} s'en sort`; s='Nouvelle distribution dans un instant.'; }
+  else { t=r.win===pid?'🏆 Tu gagnes !':`🏆 ${nm(r.win)} gagne !`; }
+  if(!inGame) s='Partie en cours : tu joueras la prochaine. '+s; else if(!alive && r.ph!=='win') s='Tu es éliminé. '+s;
+  $('title').textContent=t; $('sub').textContent=s;
+  $('card').hidden=!play; $('lab').textContent='Carte de la manche'; $('q').textContent=''; $('big').textContent=RRN[r.card]; $('big').classList.remove('one');
+  $('clock').hidden=$('fAns').hidden=true; $('rr').hidden=false;
+  document.body.classList.toggle('mine',mine||fire);
+  const can=mine&&!r.must&&!busy, box=$('hand'); box.hidden=!alive||!play; box.textContent='';
+  (hand||[]).forEach((c,i)=>{ const b=document.createElement('button'), n=document.createElement('small'); b.type='button'; b.className=c+(sel.has(i)?' on':''); b.textContent=c==='J'?'★':c; n.textContent=RRN[c]; b.appendChild(n);
+    b.disabled=!can; b.setAttribute('aria-pressed',sel.has(i)); b.onclick=()=>{ if(sel.has(i)) sel.delete(i); else if(sel.size<3) sel.add(i); draw(); }; box.appendChild(b); });
+  if(alive&&play&&!hand) s='Tes cartes arrivent…', $('sub').textContent=s;
+  $('bPlay').hidden=!mine||r.must; $('bPlay').disabled=!can||!sel.size; $('bPlay').textContent=sel.size?`Poser ${sel.size} carte${sel.size>1?'s':''} : « ${qty(sel.size)} »`:'Choisis 1 à 3 cartes';
+  $('bLiar').hidden=!mine||!r.last; $('bLiar').disabled=busy;
+  $('bFire').hidden=!fire; $('bFire').disabled=busy; $('bHide').hidden=!alive||!play||!(hand&&hand.length);
+  $('gun').textContent=alive&&r.ph!=='win'?`Ton revolver : ${r.g[pid]} tir${r.g[pid]>1?'s':''} sur 6. Prochain : ${r.g[pid]===5?'balle certaine':`1 chance sur ${6-r.g[pid]}`}.`:'';
+  if((mine||fire) && buzz!==r.turn){ buzz=r.turn; if(navigator.vibrate) navigator.vibrate([120,60,120]); }
+  chips(p=>play&&p.id===r.cur, p=>p.id in r.c&&play?` · ${r.c[p.id]}`:'');
+}
+function chips(cur,extra){
+  const box=$('list'); box.textContent='';
+  (S.players||[]).forEach(p=>{ const s=document.createElement('span'); s.textContent=p.name+extra(p); if(p.out) s.className='out'; else if(cur(p)) s.className='cur'; box.appendChild(s); });
+}
+
 function draw(){
   if(!S || !room) return;
   document.body.dataset.mode=S.mode||'foot';
   const me=(S.players||[]).find(p=>p.id===pid), run=S.phase==='running', mine=run && S.cur===pid;
   $('vJoin').hidden=true; $('vGame').hidden=false; $('vGame').style.display='flex';
   $('who').textContent=me?me.name:joinedAs; $('room').textContent=room;
+  if(me && me.k===0) rejoin();            // le PC n'a pas encore la clé de ce téléphone
+  if(me && S.phase==='rr' && S.rr) return drawRR(me);
+  $('rr').hidden=true;
   document.body.classList.toggle('mine',mine);
   let title,sub='';
   if(!me){ title='Connexion à la partie…'; sub='Ton prénom va apparaître sur le grand écran.'; }
@@ -146,8 +223,7 @@ function draw(){
   $('fAns').hidden=!mine; $('bOk').disabled=$('bGive').disabled=sent===S.turn; $('ans').placeholder=S.ask||'Ta réponse';
   if(mine && lastTurn!==S.turn){ $('ans').value=''; $('ans').focus(); if(navigator.vibrate) navigator.vibrate([120,60,120]); }
   lastTurn=S.turn;
-  const box=$('list'); box.textContent='';
-  (S.players||[]).forEach(p=>{ const s=document.createElement('span'); s.textContent=p.name+(p.losses?` ${p.losses}🟥`:''); if(p.out) s.className='out'; else if(run && p.cur) s.className='cur'; box.appendChild(s); });
+  chips(p=>run&&p.cur, p=>p.losses?` ${p.losses}🟥`:'');
 }
 setInterval(()=>{
   if(!S || S.phase!=='running') return;
